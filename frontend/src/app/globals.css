@@ -1,0 +1,204 @@
+@import "tailwindcss";
+
+:root {
+  --background: #ffffff;
+  --foreground: #171717;
+}
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --font-sans: var(--font-geist-sans);
+  --font-mono: var(--font-geist-mono);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --background: #0a0a0a;
+    --foreground: #ededed;
+  }
+}
+
+body {
+  background: var(--background);
+  color: var(--foreground);
+  font-family: Arial, Helvetica, sans-serif;
+}
+
+/* ========================================== */
+/* LIGHT MODE OVERRIDES FOR THE CRM SYSTEM */
+/* ========================================== */
+.theme-light {
+  --background: #f8fafc;
+  --foreground: #0f172a;
+}
+
+.theme-light, 
+.theme-light main {
+  background-color: #f8fafc !important;
+  color: #0f172a !important;
+}
+
+.theme-light .bg-slate-950 {
+  background-color: #f8fafc !important;
+}
+
+.theme-light .bg-slate-950\/90 {
+  background-color: #f1f5f9 !important;
+}
+
+.theme-light .bg-slate-950\/80 {
+  background-color: rgba(255, 255, 255, 0.8) !important;
+}
+
+.theme-light .bg-slate-950\/50 {
+  background-color: #e2e8f0 !important;
+}
+
+.theme-light .bg-slate-950\/40 {
+  background-color: #f8fafc !important;
+}
+
+.theme-light .bg-slate-900 {
+  background-color: #ffffff !important;
+}
+
+.theme-light .bg-slate-900\/60 {
+  background-color: #ffffff !important;
+}
+
+.theme-light .bg-slate-900\/50 {
+  background-color: #f8fafc !important;
+}
+
+.theme-light .bg-slate-900\/40 {
+  background-color: #ffffff !important;
+}
+
+.theme-light .border-slate-800 {
+  border-color: #e2e8f0 !important;
+}
+
+.theme-light .border-slate-800\/80 {
+  border-color: #cbd5e1 !important;
+}
+
+.theme-light .border-slate-800\/50 {
+  border-color: #e2e8f0 !important;
+}
+
+.theme-light .border-slate-800\/40 {
+  border-color: #cbd5e1 !important;
+}
+
+.theme-light .text-slate-100 {
+  color: #0f172a !important;
+}
+
+.theme-light .text-slate-300 {
+  color: #334155 !important;
+}
+
+.theme-light .text-slate-400 {
+  color: #475569 !important;
+}
+
+.theme-light .text-slate-500 {
+  color: #64748b !important;
+}
+
+.theme-light .text-white {
+  color: #0f172a !important;
+}
+
+.theme-light .bg-slate-800 {
+  background-color: #e2e8f0 !important;
+}
+
+.theme-light .bg-slate-800\/50 {
+  background-color: #f1f5f9 !important;
+}
+
+.theme-light .hover\:bg-slate-800\/50:hover {
+  background-color: #f1f5f9 !important;
+}
+
+.theme-light .hover\:text-white:hover {
+  color: #0f172a !important;
+}
+
+.theme-light input,
+.theme-light select,
+.theme-light textarea {
+  background-color: #ffffff !important;
+  color: #0f172a !important;
+  border-color: #cbd5e1 !important;
+}
+
+.theme-light input::placeholder,
+.theme-light textarea::placeholder {
+  color: #94a3b8 !important;
+}
+
+.theme-light h1,
+.theme-light h2,
+.theme-light h3,
+.theme-light h4 {
+  color: #0f172a !important;
+}
+
+.theme-light .bg-slate-900\/60 table tr:hover {
+  background-color: #f1f5f9 !important;
+}
+
+.theme-light .bg-slate-900\/40 table tr:hover {
+  background-color: #f1f5f9 !important;
+}
+
+.theme-light .text-amber-400 {
+  color: #d97706 !important; /* amber-600 */
+}
+
+.theme-light .bg-amber-500\/10 {
+  background-color: #fef3c7 !important; /* amber-100 */
+}
+
+.theme-light .text-amber-500 {
+  color: #d97706 !important; /* amber-600 */
+}
+
+.theme-light .bg-slate-950 table tr th {
+  background-color: #f1f5f9 !important;
+  color: #475569 !important;
+}
+
+.theme-light .bg-slate-900\/60 table tr th {
+  background-color: #f1f5f9 !important;
+  color: #475569 !important;
+}
+
+.theme-light .bg-slate-900\/40 table tr th {
+  background-color: #f1f5f9 !important;
+  color: #475569 !important;
+}
+
+.theme-light aside {
+  background-color: #ffffff !important;
+  border-right-color: #e2e8f0 !important;
+}
+
+.theme-light aside h2 {
+  color: #0f172a !important;
+}
+
+.theme-light aside header, 
+.theme-light header {
+  background-color: #ffffff !important;
+  border-bottom-color: #e2e8f0 !important;
+}
+
+.theme-light aside .bg-slate-900\/50 {
+  background-color: #f8fafc !important;
+  border-top-color: #e2e8f0 !important;
+}
+

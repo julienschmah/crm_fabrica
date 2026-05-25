@@ -1,0 +1,302 @@
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+// 1. Usuários e Permissões
+model Role {
+  id          String   @id @default(uuid())
+  name        String   @unique // ADMIN, GERENTE, VENDEDOR, PRODUCAO, ESTOQUE, FINANCEIRO, LOGISTICA
+  description String?
+  users       User[]
+  permissions RolePermission[]
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@map("roles")
+}
+
+model Permission {
+  id          String   @id @default(uuid())
+  name        String   @unique // e.g. "users.view", "orders.approve"
+  module      String   // e.g. "users", "orders", "customers"
+  action      String   // e.g. "view", "create", "approve"
+  description String?
+  roles       RolePermission[]
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@map("permissions")
+}
+
+model RolePermission {
+  roleId       String
+  permissionId String
+  role         Role       @relation(fields: [roleId], references: [id], onDelete: Cascade)
+  permission   Permission @relation(fields: [permissionId], references: [id], onDelete: Cascade)
+
+  @@id([roleId, permissionId])
+  @@map("role_permissions")
+}
+
+model User {
+  id                 String             @id @default(uuid())
+  name               String
+  email              String             @unique
+  password           String
+  roleId             String
+  role               Role               @relation(fields: [roleId], references: [id])
+  status             String             @default("ACTIVE") // ACTIVE, INACTIVE, BLOCKED
+  lastLogin          DateTime?
+  customers          Customer[]         @relation("SellerCustomers")
+  leads              Lead[]             @relation("SellerLeads")
+  orders             Order[]            @relation("SellerOrders")
+  approvedOrders     Order[]            @relation("ApprovedByOrders")
+  stockMovements     StockMovement[]
+  auditLogs          AuditLog[]
+  createdAt          DateTime           @default(now())
+  updatedAt          DateTime           @updatedAt
+
+  @@map("users")
+}
+
+// 2. Clientes
+model Customer {
+  id                String             @id @default(uuid())
+  type              String             @default("PJ") // PF, PJ
+  name              String
+  tradeName         String?            // Nome Fantasia
+  docNumber         String             @unique // CPF/CNPJ
+  stateRegistration String?            // Inscrição Estadual
+  email             String?
+  phone             String?
+  whatsapp          String?
+  address           String?
+  city              String?
+  state             String?
+  zipCode           String?
+  segment           String             @default("RETAIL") // MARKET, RESTAURANT, DISTRIBUTOR, SNACKBAR, WHOLESALE, RETAIL, REPRESENTATIVE, OTHER
+  sellerId          String?
+  seller            User?              @relation("SellerCustomers", fields: [sellerId], references: [id])
+  paymentCondition  String?            // e.g., "30 dias", "À Vista"
+  creditLimit       Float              @default(0.0)
+  status            String             @default("PROSPECT") // ACTIVE, INACTIVE, BLOCKED, PROSPECT
+  notes             String?
+  interactions      CustomerInteraction[]
+  orders            Order[]
+  receivables       AccountsReceivable[]
+  createdAt         DateTime           @default(now())
+  updatedAt         DateTime           @updatedAt
+
+  @@map("customers")
+}
+
+model CustomerInteraction {
+  id             String   @id @default(uuid())
+  customerId     String
+  customer       Customer @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  type           String   // CALL, MEETING, VISIT, WHATSAPP, EMAIL, COMPLAINT, NEGOTIATION, PROPOSAL, FOLLOWUP
+  date           DateTime @default(now())
+  notes          String
+  nextActionDate DateTime?
+  nextActionNotes String?
+  createdById    String
+  createdAt      DateTime @default(now())
+
+  @@map("customer_interactions")
+}
+
+// 3. Leads
+model Lead {
+  id          String    @id @default(uuid())
+  name        String
+  company     String?
+  phone       String?
+  email       String?
+  city        String?
+  source      String    @default("OTHER") // INSTAGRAM, WEBSITE, WHATSAPP, REFERRAL, FAIR, REPRESENTATIVE, PAID_TRAFFIC, OTHER
+  interest    String    @default("WHOLESALE") // WHOLESALE, RESELL, DISTRIBUTION, FOODSERVICE, CONSUM
+  sellerId    String?
+  seller      User?     @relation("SellerLeads", fields: [sellerId], references: [id])
+  stage       String    @default("NEW") // NEW, CONTACT, TABLE_SENT, NEGOTIATION, IN_ANALYSIS, CONVERTED, LOST
+  lostReason  String?
+  nextAction  String?
+  notes       String?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  @@map("leads")
+}
+
+// 4. Produtos e Preços
+model Product {
+  id                   String             @id @default(uuid())
+  name                 String
+  category             String             @default("HOT_SAUCE") // HOT_SAUCE, BARBECUE, GARLIC, SWEET_SOUR, SPECIAL, KETCHUP, MUSTARD, MAYONNAISE, PREMIUM, FOOD_SERVICE
+  flavor               String?
+  size                 String             // 150ML, 250ML, 500ML, 1L, GALLON
+  packaging            String             // GLASS, PET, SACHET, GALLON
+  internalCode         String             @unique
+  barcode              String?
+  saleUnit             String             @default("UNIT") // UNIT, BOX, PACK, PALLET
+  qtyPerBox            Int                @default(1)
+  costPrice            Float
+  salePrice            Float
+  targetMargin         Float?
+  status               String             @default("ACTIVE") // ACTIVE, INACTIVE
+  photoUrl             String?
+  description          String?
+  technicalSheet       String?
+  mainIngredients      String?
+  standardValidityDays Int                @default(365)
+  grossWeight          Float?             // em kg
+  netWeight            Float?             // em kg
+  orderItems           OrderItem[]
+  productionOrders     ProductionOrder[]
+  createdAt            DateTime           @default(now())
+  updatedAt            DateTime           @updatedAt
+
+  @@map("products")
+}
+
+// 5. Pedidos e Itens
+model Order {
+  id              String             @id @default(uuid())
+  code            String             @unique // e.g. PED-0001
+  customerId      String
+  customer        Customer           @relation(fields: [customerId], references: [id])
+  sellerId        String
+  seller          User               @relation("SellerOrders", fields: [sellerId], references: [id])
+  paymentMethod   String             // BOLETO, CARD, PIX, CASH
+  paymentTerm     String             // A_VISTA, D15, D30, D30_60, D30_60_90
+  status          String             @default("DRAFT") // DRAFT, AWAITING_APPROVAL, APPROVED, REJECTED, AWAITING_PAYMENT, IN_PRODUCTION, PRODUCTION_DONE, DISPATCH, OUT_FOR_DELIVERY, DELIVERED, CANCELLED
+  totalAmount     Float
+  discountAmount  Float              @default(0.0)
+  deliveryDate    DateTime?
+  notes           String?
+  approvalReason  String?
+  approvedById    String?
+  approvedBy      User?              @relation("ApprovedByOrders", fields: [approvedById], references: [id])
+  approvedAt      DateTime?
+  items           OrderItem[]
+  productionOrders ProductionOrder[]
+  receivables     AccountsReceivable[]
+  createdAt       DateTime           @default(now())
+  updatedAt       DateTime           @updatedAt
+
+  @@map("orders")
+}
+
+model OrderItem {
+  id             String   @id @default(uuid())
+  orderId        String
+  order          Order    @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  productId      String
+  product        Product  @relation(fields: [productId], references: [id])
+  quantity       Int
+  unitPrice      Float
+  discountAmount Float    @default(0.0)
+  totalAmount    Float
+
+  @@map("order_items")
+}
+
+// 6. Controle de Estoque
+model StockItem {
+  id                   String          @id @default(uuid())
+  name                 String
+  type                 String          // RAW_MATERIAL, PACKAGING, FINISHED_PRODUCT
+  quantity             Float           @default(0.0)
+  unit                 String          // KG, L, UNIT, BOX, ROW
+  minStock             Float           @default(10.0)
+  standardValidityDays Int?
+  movements            StockMovement[]
+
+  @@map("stock_items")
+}
+
+model StockMovement {
+  id            String    @id @default(uuid())
+  stockItemId   String
+  stockItem     StockItem @relation(fields: [stockItemId], references: [id], onDelete: Cascade)
+  quantity      Float
+  type          String    // INPUT, OUTPUT, ADJUSTMENT, LOSS, RETURN, RESERVE, PRODUCTION, CANCEL
+  userId        String
+  user          User      @relation(fields: [userId], references: [id])
+  date          DateTime  @default(now())
+  reason        String    // COMPRA, VENDA, PERDA_FABRICACAO, AJUSTE_INVENTARIO, ETC
+  notes         String?
+
+  @@map("stock_movements")
+}
+
+// 7. Módulo de Produção
+model ProductionOrder {
+  id           String    @id @default(uuid())
+  code         String    @unique // OP-0001
+  productId    String
+  product      Product   @relation(fields: [productId], references: [id])
+  quantity     Int
+  orderId      String?   // Vinculado a um pedido de cliente, opcional
+  order        Order?    @relation(fields: [orderId], references: [id])
+  status       String    @default("AWAITING") // AWAITING, SEPARATING, IN_PRODUCTION, FILLING, LABELING, QUALITY_CONTROL, FINISHED, REJECTED, CANCELLED
+  batchCode    String?
+  notes        String?
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+
+  @@map("production_orders")
+}
+
+model ProductionBatch {
+  id               String   @id @default(uuid())
+  batchCode        String   @unique
+  productName      String
+  quantityProduced Int
+  mfgDate          DateTime @default(now())
+  expDate          DateTime
+  responsibleName  String
+  losses           Int      @default(0)
+  notes            String?
+
+  @@map("production_batches")
+}
+
+// 8. Contas a Receber
+model AccountsReceivable {
+  id            String    @id @default(uuid())
+  customerId    String
+  customer      Customer  @relation(fields: [customerId], references: [id])
+  orderId       String?
+  order         Order?    @relation(fields: [orderId], references: [id])
+  amount        Float
+  dueDate       DateTime
+  paymentMethod String
+  status        String    @default("OPEN") // OPEN, PAID, OVERDUE, PARTIALLY_PAID, CANCELLED
+  paidAt        DateTime?
+  interestAmount Float    @default(0.0)
+  notes         String?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  @@map("accounts_receivable")
+}
+
+// 9. Auditoria
+model AuditLog {
+  id               String   @id @default(uuid())
+  userId           String
+  user             User     @relation(fields: [userId], references: [id])
+  module           String
+  action           String
+  affectedRecordId String?
+  previousData     String?  // JSON stringificado
+  newData          String?  // JSON stringificado
+  createdAt        DateTime @default(now())
+
+  @@map("audit_logs")
+}
