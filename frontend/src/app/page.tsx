@@ -5,7 +5,7 @@ import {
   Flame, Users, DollarSign, Package, ShoppingBag, 
   Settings, ClipboardList, LogOut, Check, X, AlertTriangle, 
   Plus, Search, TrendingUp, Calendar, MapPin, Tag, Briefcase, 
-  Trash2, UserPlus, FileText, ArrowRight, Activity, Filter, Eye, Shield
+  Trash2, UserPlus, FileText, ArrowRight, Activity, Filter, Eye, Shield, Bell
 } from 'lucide-react';
 
 const API_BASE = 'http://localhost:4500/api';
@@ -110,6 +110,29 @@ export default function Home() {
     { name: 'Estoque (Alvaro)', email: 'estoque@molho.com', role: 'ESTOQUE' },
     { name: 'Financeiro (Renata)', email: 'financeiro@molho.com', role: 'FINANCEIRO' },
   ];
+
+  // Ficha Técnica (BOM)
+  const [showRecipeModal, setShowRecipeModal] = useState(false);
+  const [selectedProductForRecipe, setSelectedProductForRecipe] = useState<any>(null);
+  const [recipeIngredients, setRecipeIngredients] = useState<any[]>([]);
+  const [newRecipeItem, setNewRecipeItem] = useState({ stockItemId: '', quantity: '', unit: 'KG' });
+
+  // Controle de Qualidade (QC)
+  const [showQCModal, setShowQCModal] = useState(false);
+  const [selectedBatchForQC, setSelectedBatchForQC] = useState<any>(null);
+  const [qcData, setQcData] = useState<any>({
+    phLevel: '', brixLevel: '', fillingTemp: '', vacuumPassed: true, status: 'APPROVED', analystName: '', notes: ''
+  });
+
+  // Logística
+  const [showDispatchModal, setShowDispatchModal] = useState(false);
+  const [selectedOrderForDispatch, setSelectedOrderForDispatch] = useState<any>(null);
+  const [dispatchData, setDispatchData] = useState({
+    driverName: '', vehiclePlate: '', deliveryRoute: ''
+  });
+
+  // Alertas
+  const [showAlertsDropdown, setShowAlertsDropdown] = useState(false);
 
   // Restauração da sessão
   useEffect(() => {
@@ -420,6 +443,266 @@ export default function Home() {
       setProductionBatches([mockBatch, ...productionBatches]);
       setShowAddBatch(false);
     }
+  };
+
+  // HANDLERS PARA FICHA TÉCNICA (BOM)
+  const handleOpenRecipeModal = async (product: any) => {
+    setSelectedProductForRecipe(product);
+    setShowRecipeModal(true);
+    setRecipeIngredients([]);
+    setNewRecipeItem({ stockItemId: '', quantity: '', unit: 'KG' });
+    const token = localStorage.getItem('token');
+    try {
+      const res = await fetch(`${API_BASE}/products/${product.id}/recipe`, {
+        headers: { 'Authorization': `Bearer ${token}` }
+      });
+      if (res.ok) {
+        const data = await res.json();
+        setRecipeIngredients(data);
+      }
+    } catch (err) {
+      console.error('Erro ao buscar receita:', err);
+    }
+  };
+
+  const handleAddRecipeIngredient = () => {
+    if (!newRecipeItem.stockItemId || !newRecipeItem.quantity) {
+      alert('Selecione um insumo e informe a quantidade.');
+      return;
+    }
+    const stockItem = stockItems.find(st => st.id === newRecipeItem.stockItemId);
+    if (!stockItem) return;
+    if (recipeIngredients.some(ri => ri.stockItemId === newRecipeItem.stockItemId)) {
+      alert('Este insumo já foi adicionado.');
+      return;
+    }
+
+    setRecipeIngredients([
+      ...recipeIngredients,
+      {
+        stockItemId: newRecipeItem.stockItemId,
+        quantity: parseFloat(newRecipeItem.quantity),
+        unit: newRecipeItem.unit,
+        stockItem
+      }
+    ]);
+    setNewRecipeItem({ stockItemId: '', quantity: '', unit: 'KG' });
+  };
+
+  const handleRemoveRecipeIngredient = (stockItemId: string) => {
+    setRecipeIngredients(recipeIngredients.filter(ri => ri.stockItemId !== stockItemId));
+  };
+
+  const handleSaveRecipe = async () => {
+    const token = localStorage.getItem('token');
+    try {
+      const res = await fetch(`${API_BASE}/products/${selectedProductForRecipe.id}/recipe`, {
+        method: 'POST',
+        headers: {
+          'Authorization': `Bearer ${token}`,
+          'Content-Type': 'application/json'
+        },
+        body: JSON.stringify({
+          ingredients: recipeIngredients.map(ri => ({
+            stockItemId: ri.stockItemId,
+            quantity: ri.quantity,
+            unit: ri.unit
+          }))
+        })
+      });
+      if (res.ok) {
+        alert('Ficha técnica atualizada com sucesso!');
+        setShowRecipeModal(false);
+      } else {
+        alert('Erro ao salvar ficha técnica.');
+      }
+    } catch (err) {
+      console.error('Erro ao salvar receita:', err);
+      alert('Erro ao salvar ficha técnica.');
+    }
+  };
+
+  // HANDLERS PARA CONTROLE DE QUALIDADE (QC)
+  const handleOpenQCModal = async (batch: any) => {
+    setSelectedBatchForQC(batch);
+    setShowQCModal(true);
+    setQcData({
+      phLevel: '',
+      brixLevel: '',
+      fillingTemp: '',
+      vacuumPassed: true,
+      status: 'APPROVED',
+      analystName: user.name || '',
+      notes: ''
+    });
+
+    const token = localStorage.getItem('token');
+    try {
+      const res = await fetch(`${API_BASE}/production/batches/${batch.id}/quality`, {
+        headers: { 'Authorization': `Bearer ${token}` }
+      });
+      if (res.ok) {
+        const data = await res.json();
+        if (data) {
+          setQcData({
+            phLevel: String(data.phLevel),
+            brixLevel: data.brixLevel ? String(data.brixLevel) : '',
+            fillingTemp: data.fillingTemp ? String(data.fillingTemp) : '',
+            vacuumPassed: data.vacuumPassed,
+            status: data.status,
+            analystName: data.analystName,
+            notes: data.notes || ''
+          });
+        }
+      }
+    } catch (err) {
+      console.error('Erro ao buscar CQ:', err);
+    }
+  };
+
+  const handleSaveQC = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const token = localStorage.getItem('token');
+    try {
+      const res = await fetch(`${API_BASE}/production/batches/${selectedBatchForQC.id}/quality`, {
+        method: 'POST',
+        headers: {
+          'Authorization': `Bearer ${token}`,
+          'Content-Type': 'application/json'
+        },
+        body: JSON.stringify({
+          phLevel: parseFloat(qcData.phLevel),
+          brixLevel: qcData.brixLevel ? parseFloat(qcData.brixLevel) : null,
+          fillingTemp: qcData.fillingTemp ? parseFloat(qcData.fillingTemp) : null,
+          vacuumPassed: qcData.vacuumPassed,
+          status: qcData.status,
+          analystName: qcData.analystName,
+          notes: qcData.notes
+        })
+      });
+      if (res.ok) {
+        alert('Laudo de controle de qualidade registrado!');
+        setShowQCModal(false);
+        fetchData();
+      } else {
+        alert('Erro ao salvar laudo de qualidade.');
+      }
+    } catch (err) {
+      console.error('Erro ao salvar CQ:', err);
+      alert('Erro ao salvar laudo de qualidade.');
+    }
+  };
+
+  // HANDLERS PARA LOGÍSTICA
+  const handleOpenDispatchModal = (order: any) => {
+    setSelectedOrderForDispatch(order);
+    setShowDispatchModal(true);
+    setDispatchData({
+      driverName: '',
+      vehiclePlate: '',
+      deliveryRoute: ''
+    });
+  };
+
+  const handleDispatchOrder = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const token = localStorage.getItem('token');
+    try {
+      const res = await fetch(`${API_BASE}/orders/${selectedOrderForDispatch.id}/dispatch`, {
+        method: 'POST',
+        headers: {
+          'Authorization': `Bearer ${token}`,
+          'Content-Type': 'application/json'
+        },
+        body: JSON.stringify(dispatchData)
+      });
+      if (res.ok) {
+        alert('Pedido despachado com sucesso!');
+        setShowDispatchModal(false);
+        fetchData();
+      } else {
+        alert('Erro ao despachar pedido.');
+      }
+    } catch (err) {
+      console.error('Erro ao despachar pedido:', err);
+      alert('Erro ao despachar pedido.');
+    }
+  };
+
+  const handleUpdateDeliveryStatus = async (orderId: string, status: string) => {
+    const token = localStorage.getItem('token');
+    try {
+      const res = await fetch(`${API_BASE}/orders/${orderId}/delivery-status`, {
+        method: 'PUT',
+        headers: {
+          'Authorization': `Bearer ${token}`,
+          'Content-Type': 'application/json'
+        },
+        body: JSON.stringify({ deliveryStatus: status })
+      });
+      if (res.ok) {
+        alert(`Status de entrega atualizado para: ${status}`);
+        fetchData();
+      } else {
+        alert('Erro ao atualizar status de entrega.');
+      }
+    } catch (err) {
+      console.error('Erro ao atualizar entrega:', err);
+      alert('Erro ao atualizar status de entrega.');
+    }
+  };
+
+  // SISTEMA DE ALERTAS (ESTOQUE, VALIDADE E PEDIDOS)
+  const getAlerts = () => {
+    const alerts: any[] = [];
+
+    // 1. Estoque Mínimo
+    stockItems.forEach((item: any) => {
+      if (item.quantity < item.minStock) {
+        alerts.push({
+          id: `stock-${item.id}`,
+          type: 'STOCK',
+          title: 'Estoque Baixo',
+          message: `${item.name} está com ${item.quantity} ${item.unit} (Mínimo: ${item.minStock})`,
+          severity: 'danger'
+        });
+      }
+    });
+
+    // 2. Validade Shelf-Life (Lotes a vencer em 45 dias)
+    const fortyFiveDaysMs = 45 * 24 * 60 * 60 * 1000;
+    productionBatches.forEach((batch: any) => {
+      const expTime = new Date(batch.expDate).getTime();
+      const nowTime = Date.now();
+      const diff = expTime - nowTime;
+      if (diff > 0 && diff < fortyFiveDaysMs) {
+        const daysLeft = Math.ceil(diff / (24 * 60 * 60 * 1000));
+        alerts.push({
+          id: `batch-${batch.id}`,
+          type: 'EXPIRY',
+          title: 'Vencimento Próximo',
+          message: `Lote ${batch.batchCode} (${batch.productName}) vence em ${daysLeft} dias!`,
+          severity: 'warning'
+        });
+      }
+    });
+
+    // 3. Pedidos Aguardando Aprovação (Para Gerentes/Admins)
+    if (user.role === 'ADMIN' || user.role === 'GERENTE') {
+      orders.forEach((order: any) => {
+        if (order.status === 'AWAITING_APPROVAL') {
+          alerts.push({
+            id: `order-${order.id}`,
+            type: 'APPROVAL',
+            title: 'Pedido Pendente',
+            message: `Pedido ${order.code} (${order.customer?.name}) aguarda aprovação de desconto/crédito.`,
+            severity: 'info'
+          });
+        }
+      });
+    }
+
+    return alerts;
   };
 
   const handleCreateUser = async (e: React.FormEvent) => {
@@ -994,6 +1277,53 @@ export default function Home() {
             )}
           </div>
           <div className="flex items-center space-x-4">
+            {/* Bell Icon & Dropdown */}
+            <div className="relative">
+              <button 
+                onClick={() => setShowAlertsDropdown(!showAlertsDropdown)}
+                className="p-2 bg-slate-800/80 hover:bg-slate-700/80 border border-slate-700/50 rounded-lg text-slate-400 hover:text-white transition-all cursor-pointer relative"
+              >
+                <Bell className="w-4 h-4" />
+                {getAlerts().length > 0 && (
+                  <span className="absolute -top-1 -right-1 bg-red-500 text-white text-[9px] font-extrabold w-4.5 h-4.5 rounded-full flex items-center justify-center animate-pulse">
+                    {getAlerts().length}
+                  </span>
+                )}
+              </button>
+
+              {showAlertsDropdown && (
+                <div className="absolute right-0 mt-2 w-80 bg-slate-900 border border-slate-800 rounded-xl shadow-xl z-50 overflow-hidden">
+                  <div className="p-3 border-b border-slate-800 bg-slate-950/60 flex justify-between items-center">
+                    <span className="text-xs font-bold text-white uppercase tracking-wider">Alertas do Sistema</span>
+                    <span className="text-[10px] text-slate-400 font-bold bg-slate-800 px-2 py-0.5 rounded">
+                      {getAlerts().length} ativo(s)
+                    </span>
+                  </div>
+                  <div className="max-h-72 overflow-y-auto divide-y divide-slate-800/60">
+                    {getAlerts().length === 0 ? (
+                      <div className="p-4 text-center text-slate-500 text-xs italic">
+                        Nenhum alerta ativo no momento.
+                      </div>
+                    ) : (
+                      getAlerts().map((alert) => (
+                        <div key={alert.id} className="p-3 flex items-start space-x-2.5 hover:bg-slate-800/30 transition-colors">
+                          <div className={`w-2 h-2 rounded-full mt-1.5 shrink-0 ${
+                            alert.severity === 'danger' ? 'bg-red-500 shadow-md shadow-red-500/40' :
+                            alert.severity === 'warning' ? 'bg-amber-500 shadow-md shadow-amber-500/40' :
+                            'bg-blue-500 shadow-md shadow-blue-500/40'
+                          }`} />
+                          <div className="space-y-0.5 text-left">
+                            <h4 className="text-xs font-extrabold text-slate-200">{alert.title}</h4>
+                            <p className="text-[11px] text-slate-400 leading-normal">{alert.message}</p>
+                          </div>
+                        </div>
+                      ))
+                    )}
+                  </div>
+                </div>
+              )}
+            </div>
+
             <span className="px-3 py-1 bg-slate-800 rounded-full text-[10px] font-bold text-slate-400 border border-slate-700/50">
               Ambiente: Local
             </span>
@@ -1238,6 +1568,7 @@ export default function Home() {
                   { id: 'clientes', label: 'Lista de Clientes' },
                   { id: 'novo-pedido', label: 'Criar Pedido' },
                   { id: 'pedidos', label: 'Todos os Pedidos' },
+                  { id: 'logistica', label: 'Despacho & Logística' },
                 ].map((sub) => (
                   <button
                     key={sub.id}
@@ -1745,6 +2076,102 @@ export default function Home() {
                 </div>
               )}
 
+              {/* 2.5 Expedição e Logística */}
+              {subTab === 'logistica' && (
+                <div className="space-y-6">
+                  <h3 className="text-md font-bold text-white">Despacho de Cargas & Distribuição</h3>
+                  
+                  <div className="bg-slate-900/40 border border-slate-800 rounded-xl overflow-hidden shadow-sm">
+                    <div className="overflow-x-auto">
+                      <table className="w-full text-left text-xs border-collapse">
+                        <thead>
+                          <tr className="border-b border-slate-800 text-slate-400 bg-slate-900/60">
+                            <th className="p-4">Pedido</th>
+                            <th className="p-4">Cliente</th>
+                            <th className="p-4">Valor</th>
+                            <th className="p-4">Rota de Entrega</th>
+                            <th className="p-4">Veículo / Motorista</th>
+                            <th className="p-4">Status Logístico</th>
+                            <th className="p-4 text-center">Ações</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {orders.filter((ord: any) => 
+                            ord.status === 'APPROVED' || 
+                            ord.status === 'PRODUCTION_DONE' || 
+                            ord.status === 'DISPATCH' || 
+                            ord.status === 'OUT_FOR_DELIVERY' || 
+                            ord.status === 'DELIVERED'
+                          ).length === 0 ? (
+                            <tr>
+                              <td colSpan={7} className="p-8 text-center text-slate-500 italic">
+                                Nenhum pedido liberado para expedição ou entrega no momento.
+                              </td>
+                            </tr>
+                          ) : (
+                            orders.filter((ord: any) => 
+                              ord.status === 'APPROVED' || 
+                              ord.status === 'PRODUCTION_DONE' || 
+                              ord.status === 'DISPATCH' || 
+                              ord.status === 'OUT_FOR_DELIVERY' || 
+                              ord.status === 'DELIVERED'
+                            ).map((ord: any) => (
+                              <tr key={ord.id} className="border-b border-slate-800/50 hover:bg-slate-900/30">
+                                <td className="p-4 font-extrabold text-white">{ord.code}</td>
+                                <td className="p-4 text-slate-300 font-medium">{ord.customer?.name}</td>
+                                <td className="p-4 font-bold text-slate-300 font-mono">R$ {ord.totalAmount?.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</td>
+                                <td className="p-4 text-slate-400 font-semibold">{ord.deliveryRoute || <span className="text-slate-600 italic">Não definida</span>}</td>
+                                <td className="p-4 text-slate-400">
+                                  {ord.vehiclePlate ? (
+                                    <span>{ord.vehiclePlate} - {ord.driverName}</span>
+                                  ) : (
+                                    <span className="text-slate-600 italic">Não designado</span>
+                                  )}
+                                </td>
+                                <td className="p-4">
+                                  <span className={`px-2.5 py-0.5 rounded-full text-[9px] font-bold uppercase ${
+                                    ord.deliveryStatus === 'DELIVERED' ? 'bg-green-500/10 text-green-400 border border-green-500/20' : 
+                                    ord.deliveryStatus === 'DISPATCHED' ? 'bg-amber-500/10 text-amber-400 border border-amber-500/20' : 
+                                    'bg-blue-500/10 text-blue-400 border border-blue-500/20'
+                                  }`}>
+                                    {ord.deliveryStatus === 'DELIVERED' ? 'Entregue' : 
+                                     ord.deliveryStatus === 'DISPATCHED' ? 'Em Trânsito' : 
+                                     'Aguardando Despacho'}
+                                  </span>
+                                </td>
+                                <td className="p-4 text-center">
+                                  {hasPermission('orders.update') && (
+                                    <div className="flex justify-center space-x-2">
+                                      {(!ord.deliveryStatus || ord.deliveryStatus === 'PENDING' || ord.deliveryStatus === 'READY_TO_DISPATCH') ? (
+                                        <button 
+                                          onClick={() => handleOpenDispatchModal(ord)}
+                                          className="bg-amber-500 hover:bg-amber-600 text-slate-950 text-[10px] font-extrabold px-3 py-1.5 rounded cursor-pointer transition-all"
+                                        >
+                                          Despachar Carga
+                                        </button>
+                                      ) : ord.deliveryStatus === 'DISPATCHED' ? (
+                                        <button 
+                                          onClick={() => handleUpdateDeliveryStatus(ord.id, 'DELIVERED')}
+                                          className="bg-green-500 hover:bg-green-600 text-slate-950 text-[10px] font-extrabold px-3 py-1.5 rounded cursor-pointer transition-all"
+                                        >
+                                          Confirmar Entrega
+                                        </button>
+                                      ) : (
+                                        <span className="text-[10px] text-slate-500 italic">Finalizado</span>
+                                      )}
+                                    </div>
+                                  )}
+                                </td>
+                              </tr>
+                            ))
+                          )}
+                        </tbody>
+                      </table>
+                    </div>
+                  </div>
+                </div>
+              )}
+
             </div>
           )}
 
@@ -1794,6 +2221,17 @@ export default function Home() {
                         </div>
                       )}
                     </div>
+                    {hasPermission('products.update') && (
+                      <div className="border-t border-slate-800/80 pt-3">
+                        <button 
+                          onClick={() => handleOpenRecipeModal(prod)}
+                          className="w-full bg-slate-800/60 hover:bg-slate-700/80 hover:text-amber-400 text-slate-300 border border-slate-700/40 font-bold text-[10px] py-2 px-3 rounded-lg transition-all flex items-center justify-center space-x-1.5 cursor-pointer"
+                        >
+                          <ClipboardList className="w-3.5 h-3.5" />
+                          <span>Gerenciar Ficha Técnica (BOM)</span>
+                        </button>
+                      </div>
+                    )}
                   </div>
                 ))}
               </div>
@@ -1986,11 +2424,12 @@ export default function Home() {
                             <th className="p-4">Data de Fabr.</th>
                             <th className="p-4">Data de Validade</th>
                             <th className="p-4">Responsável</th>
+                            <th className="p-4 text-center">Laudo Qualidade (ANVISA)</th>
                           </tr>
                         </thead>
                         <tbody>
                           {(productionBatches.length > 0 ? productionBatches : [
-                            { id: '1', batchCode: 'LOTE-2026-BAR-12', productName: 'Molho Barbecue Original', quantityProduced: 980, losses: 20, mfgDate: new Date().toISOString(), expDate: new Date(Date.now() + 180 * 24 * 60 * 60 * 1000).toISOString(), responsibleName: 'Roberto Chefe' }
+                            { id: '1', batchCode: 'LOTE-2026-BAR-12', productName: 'Molho Barbecue Original', quantityProduced: 980, losses: 20, mfgDate: new Date().toISOString(), expDate: new Date(Date.now() + 180 * 24 * 60 * 60 * 1000).toISOString(), responsibleName: 'Roberto Chefe', qualityCheck: { status: 'APPROVED' } }
                           ]).map((batch: any) => (
                             <tr key={batch.id} className="border-b border-slate-800/50 hover:bg-slate-900/30">
                               <td className="p-4 font-extrabold text-amber-500">{batch.batchCode}</td>
@@ -2000,6 +2439,31 @@ export default function Home() {
                               <td className="p-4 text-slate-400">{new Date(batch.mfgDate).toLocaleDateString('pt-BR')}</td>
                               <td className="p-4 text-slate-400 font-bold">{new Date(batch.expDate).toLocaleDateString('pt-BR')}</td>
                               <td className="p-4 text-slate-400">{batch.responsibleName}</td>
+                              <td className="p-4 text-center">
+                                {batch.qualityCheck ? (
+                                  <button
+                                    onClick={() => handleOpenQCModal(batch)}
+                                    className={`px-2.5 py-1 rounded text-[10px] font-extrabold border cursor-pointer transition-all ${
+                                      batch.qualityCheck.status === 'APPROVED'
+                                        ? 'bg-green-500/10 border-green-500/20 text-green-400 hover:bg-green-500/20'
+                                        : 'bg-red-500/10 border-red-500/20 text-red-400 hover:bg-red-500/20'
+                                    }`}
+                                  >
+                                    {batch.qualityCheck.status === 'APPROVED' ? 'Aprovado CQ' : 'Reprovado CQ'}
+                                  </button>
+                                ) : (
+                                  hasPermission('production.update') ? (
+                                    <button
+                                      onClick={() => handleOpenQCModal(batch)}
+                                      className="bg-amber-500/10 hover:bg-amber-500 hover:text-slate-950 text-amber-400 border border-amber-500/20 text-[10px] font-extrabold px-3 py-1.5 rounded cursor-pointer transition-all"
+                                    >
+                                      Laudar Qualidade
+                                    </button>
+                                  ) : (
+                                    <span className="text-[10px] text-slate-500 italic">Pendente</span>
+                                  )
+                                )}
+                              </td>
                             </tr>
                           ))}
                         </tbody>
@@ -3183,6 +3647,361 @@ export default function Home() {
                   className="px-8 py-3.5 bg-gradient-to-r from-amber-500 via-orange-500 to-red-600 hover:from-amber-600 hover:to-red-700 text-slate-950 hover:text-white text-xs font-extrabold rounded-2xl shadow-[0_4px_20px_0_rgba(245,158,11,0.3)] hover:shadow-[0_4px_25px_0_rgba(245,158,11,0.5)] transition-all duration-300 hover:-translate-y-0.5 cursor-pointer"
                 >
                   Salvar Alterações
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* MODAL 10: GERENCIAR FICHA TÉCNICA (BOM) */}
+      {showRecipeModal && selectedProductForRecipe && (
+        <div className="fixed inset-0 flex items-center justify-center bg-slate-950/85 backdrop-blur-md z-50 p-6">
+          <div className="bg-slate-900 border border-slate-800/80 rounded-[32px] w-full max-w-3xl max-h-[90vh] overflow-y-auto p-10 space-y-8 shadow-[0_0_50px_0_rgba(245,158,11,0.15)] relative border-t-amber-500/40 border-t-2 animate-fade-in">
+            <div className="flex justify-between items-start border-b border-slate-800/60 pb-6">
+              <div className="flex items-center space-x-4">
+                <div className="bg-gradient-to-tr from-amber-500/20 to-red-500/20 p-3 rounded-2xl border border-amber-500/30 text-amber-500 shadow-inner">
+                  <ClipboardList className="w-6 h-6" />
+                </div>
+                <div>
+                  <h3 className="font-black text-white text-2xl tracking-tight">Ficha Técnica (BOM)</h3>
+                  <p className="text-xs text-slate-400 mt-1">Produto: <span className="text-amber-500 font-bold">{selectedProductForRecipe.name}</span> ({selectedProductForRecipe.internalCode})</p>
+                </div>
+              </div>
+              <button 
+                onClick={() => setShowRecipeModal(false)} 
+                className="text-slate-400 hover:text-white p-2.5 bg-slate-800/20 hover:bg-slate-800/70 border border-slate-800 rounded-full transition-all duration-200 cursor-pointer shadow-sm hover:scale-105"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            {/* Adicionar Ingrediente */}
+            <div className="bg-slate-950/40 border border-slate-800/80 rounded-2xl p-6 space-y-4 text-left">
+              <h4 className="text-xs font-bold text-white uppercase tracking-wider">Adicionar Insumo ou Embalagem</h4>
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                <div>
+                  <label className="block text-[10px] font-bold text-slate-500 uppercase tracking-wider mb-2">Item do Estoque</label>
+                  <select 
+                    value={newRecipeItem.stockItemId}
+                    onChange={(e) => setNewRecipeItem({ ...newRecipeItem, stockItemId: e.target.value })}
+                    className="w-full bg-slate-950/60 border border-slate-800/80 rounded-xl px-4 py-3 text-xs text-white focus:outline-none focus:border-amber-500 transition-all duration-200"
+                  >
+                    <option value="">Selecione...</option>
+                    {stockItems.map((item: any) => (
+                      <option key={item.id} value={item.id}>{item.name} ({item.type === 'RAW_MATERIAL' ? 'Matéria-Prima' : 'Embalagem'})</option>
+                    ))}
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-[10px] font-bold text-slate-500 uppercase tracking-wider mb-2">Quantidade (por Unidade)</label>
+                  <input 
+                    type="number" 
+                    step="0.0001"
+                    placeholder="Ex: 0.120"
+                    value={newRecipeItem.quantity}
+                    onChange={(e) => setNewRecipeItem({ ...newRecipeItem, quantity: e.target.value })}
+                    className="w-full bg-slate-950/60 border border-slate-800/80 rounded-xl px-4 py-3 text-xs text-white focus:outline-none focus:border-amber-500 transition-all duration-200"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[10px] font-bold text-slate-500 uppercase tracking-wider mb-2">Unidade</label>
+                  <div className="flex space-x-2">
+                    <select 
+                      value={newRecipeItem.unit}
+                      onChange={(e) => setNewRecipeItem({ ...newRecipeItem, unit: e.target.value })}
+                      className="w-full bg-slate-950/60 border border-slate-800/80 rounded-xl px-4 py-3 text-xs text-white focus:outline-none focus:border-amber-500 transition-all duration-200"
+                    >
+                      <option value="KG">KG</option>
+                      <option value="L">L</option>
+                      <option value="UNIT">UNIT</option>
+                      <option value="BOX">BOX</option>
+                    </select>
+                    <button 
+                      type="button"
+                      onClick={handleAddRecipeIngredient}
+                      className="bg-amber-500 hover:bg-amber-600 text-slate-950 font-extrabold text-xs px-4 rounded-xl cursor-pointer transition-all"
+                    >
+                      Adicionar
+                    </button>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            {/* Lista de Ingredientes */}
+            <div className="space-y-4 text-left">
+              <h4 className="text-xs font-bold text-white uppercase tracking-wider">Insumos da Receita</h4>
+              <div className="bg-slate-950/20 border border-slate-800 rounded-2xl overflow-hidden">
+                <table className="w-full text-left text-xs border-collapse">
+                  <thead>
+                    <tr className="border-b border-slate-800 text-slate-400 bg-slate-900/40">
+                      <th className="p-3">Insumo</th>
+                      <th className="p-3">Tipo</th>
+                      <th className="p-3">Quantidade Requerida</th>
+                      <th className="p-3">Unidade</th>
+                      <th className="p-3 text-center">Ações</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {recipeIngredients.length === 0 ? (
+                      <tr>
+                        <td colSpan={5} className="p-6 text-center text-slate-600 italic">Nenhum insumo cadastrado para este produto.</td>
+                      </tr>
+                    ) : (
+                      recipeIngredients.map((ing, idx) => (
+                        <tr key={ing.stockItemId || idx} className="border-b border-slate-800/40 hover:bg-slate-900/10">
+                          <td className="p-3 font-semibold text-white">{ing.stockItem?.name || 'Insumo'}</td>
+                          <td className="p-3 text-[10px] uppercase text-slate-500">{ing.stockItem?.type === 'RAW_MATERIAL' ? 'Matéria-Prima' : 'Embalagem'}</td>
+                          <td className="p-3">
+                            <input 
+                              type="number"
+                              step="0.0001"
+                              value={ing.quantity}
+                              onChange={(e) => {
+                                const val = parseFloat(e.target.value) || 0;
+                                setRecipeIngredients(recipeIngredients.map(ri => ri.stockItemId === ing.stockItemId ? { ...ri, quantity: val } : ri));
+                              }}
+                              className="bg-slate-950/60 border border-slate-800/80 rounded px-2.5 py-1.5 w-24 text-white focus:outline-none focus:border-amber-500 text-xs font-bold"
+                            />
+                          </td>
+                          <td className="p-3 text-slate-300 font-bold">{ing.unit}</td>
+                          <td className="p-3 text-center">
+                            <button 
+                              type="button"
+                              onClick={() => handleRemoveRecipeIngredient(ing.stockItemId)}
+                              className="text-red-400 hover:text-red-500 p-1.5 hover:bg-red-500/10 rounded transition-all cursor-pointer"
+                            >
+                              <Trash2 className="w-4 h-4" />
+                            </button>
+                          </td>
+                        </tr>
+                      ))
+                    )}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+
+            <div className="pt-6 border-t border-slate-800/60 flex justify-end space-x-3">
+              <button 
+                type="button"
+                onClick={() => setShowRecipeModal(false)}
+                className="px-6 py-3.5 bg-slate-950/40 hover:bg-slate-950 border border-slate-800 rounded-2xl text-xs font-bold text-slate-400 hover:text-white transition-all cursor-pointer shadow-sm"
+              >
+                Cancelar
+              </button>
+              <button 
+                type="button"
+                onClick={handleSaveRecipe}
+                className="px-8 py-3.5 bg-gradient-to-r from-amber-500 via-orange-500 to-red-600 hover:from-amber-600 hover:to-red-700 text-slate-950 hover:text-white text-xs font-extrabold rounded-2xl shadow-[0_4px_20px_0_rgba(245,158,11,0.3)] transition-all duration-300 cursor-pointer"
+              >
+                Salvar Ficha Técnica
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* MODAL 11: CONTROLE DE QUALIDADE (QC) */}
+      {showQCModal && selectedBatchForQC && (
+        <div className="fixed inset-0 flex items-center justify-center bg-slate-950/85 backdrop-blur-md z-50 p-6">
+          <div className="bg-slate-900 border border-slate-800/80 rounded-[32px] w-full max-w-3xl max-h-[90vh] overflow-y-auto p-10 space-y-8 shadow-[0_0_50px_0_rgba(245,158,11,0.15)] relative border-t-amber-500/40 border-t-2 animate-fade-in">
+            <div className="flex justify-between items-start border-b border-slate-800/60 pb-6">
+              <div className="flex items-center space-x-4">
+                <div className="bg-gradient-to-tr from-amber-500/20 to-red-500/20 p-3 rounded-2xl border border-amber-500/30 text-amber-500 shadow-inner">
+                  <Activity className="w-6 h-6 animate-pulse" />
+                </div>
+                <div>
+                  <h3 className="font-black text-white text-2xl tracking-tight">Laudo de Controle de Qualidade</h3>
+                  <p className="text-xs text-slate-400 mt-1">Lote: <span className="text-amber-500 font-bold">{selectedBatchForQC.batchCode}</span> - Produto: <span className="text-slate-300 font-semibold">{selectedBatchForQC.productName}</span></p>
+                </div>
+              </div>
+              <button 
+                onClick={() => setShowQCModal(false)} 
+                className="text-slate-400 hover:text-white p-2.5 bg-slate-800/20 hover:bg-slate-800/70 border border-slate-800 rounded-full transition-all duration-200 cursor-pointer shadow-sm hover:scale-105"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <form onSubmit={handleSaveQC} className="space-y-6 text-left">
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                <div>
+                  <label className="block text-[11px] font-bold text-slate-400 uppercase tracking-wider mb-2">Medição de pH (Acidez)</label>
+                  <input 
+                    type="number" 
+                    step="0.01"
+                    required
+                    placeholder="Ex: 3.85"
+                    value={qcData.phLevel}
+                    onChange={(e) => setQcData({ ...qcData, phLevel: e.target.value })}
+                    className="w-full bg-slate-950/60 border border-slate-800/80 rounded-2xl px-5 py-4 text-sm text-white focus:outline-none focus:border-amber-500 transition-all duration-200"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[11px] font-bold text-slate-400 uppercase tracking-wider mb-2">Concentração de Brix (°Bx - Opcional)</label>
+                  <input 
+                    type="number" 
+                    step="0.1"
+                    placeholder="Ex: 12.5"
+                    value={qcData.brixLevel}
+                    onChange={(e) => setQcData({ ...qcData, brixLevel: e.target.value })}
+                    className="w-full bg-slate-950/60 border border-slate-800/80 rounded-2xl px-5 py-4 text-sm text-white focus:outline-none focus:border-amber-500 transition-all duration-200"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[11px] font-bold text-slate-400 uppercase tracking-wider mb-2">Temperatura de Envase (°C - Opcional)</label>
+                  <input 
+                    type="number" 
+                    step="0.1"
+                    placeholder="Ex: 85.0"
+                    value={qcData.fillingTemp}
+                    onChange={(e) => setQcData({ ...qcData, fillingTemp: e.target.value })}
+                    className="w-full bg-slate-950/60 border border-slate-800/80 rounded-2xl px-5 py-4 text-sm text-white focus:outline-none focus:border-amber-500 transition-all duration-200"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[11px] font-bold text-slate-400 uppercase tracking-wider mb-2">Nome do Analista Técnico</label>
+                  <input 
+                    type="text" 
+                    required
+                    placeholder="Ex: Dra. Renata Ferreira"
+                    value={qcData.analystName}
+                    onChange={(e) => setQcData({ ...qcData, analystName: e.target.value })}
+                    className="w-full bg-slate-950/60 border border-slate-800/80 rounded-2xl px-5 py-4 text-sm text-white focus:outline-none focus:border-amber-500 transition-all duration-200"
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-6 pt-2">
+                <div className="flex items-center justify-between bg-slate-950/40 p-4 border border-slate-800/80 rounded-2xl">
+                  <span className="text-xs font-bold text-slate-300 uppercase tracking-wide">Teste de Vácuo / Tampa Selada</span>
+                  <button 
+                    type="button"
+                    onClick={() => setQcData({ ...qcData, vacuumPassed: !qcData.vacuumPassed })}
+                    className="relative inline-flex h-5.5 w-10 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none bg-slate-800"
+                  >
+                    <span className={`pointer-events-none inline-block h-4.5 w-4.5 transform rounded-full bg-amber-500 shadow ring-0 transition duration-200 ease-in-out ${qcData.vacuumPassed ? 'translate-x-4.5' : 'translate-x-0'}`} />
+                  </button>
+                </div>
+                <div>
+                  <label className="block text-[11px] font-bold text-slate-400 uppercase tracking-wider mb-2">Status de Liberação ANVISA</label>
+                  <select 
+                    value={qcData.status}
+                    onChange={(e) => setQcData({ ...qcData, status: e.target.value })}
+                    className="w-full bg-slate-950/60 border border-slate-800/80 rounded-2xl px-5 py-4 text-sm text-white focus:outline-none focus:border-amber-500 transition-all duration-200"
+                  >
+                    <option value="APPROVED">LIBERADO (APROVADO COMERCIAL)</option>
+                    <option value="REJECTED">BLOQUEADO (REPROVADO CQ)</option>
+                  </select>
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-[11px] font-bold text-slate-400 uppercase tracking-wider mb-2">Laudo Técnico / Observações</label>
+                <textarea 
+                  rows={3}
+                  placeholder="Descreva detalhes como cor, aroma, sabor ou anomalias observadas..."
+                  value={qcData.notes}
+                  onChange={(e) => setQcData({ ...qcData, notes: e.target.value })}
+                  className="w-full bg-slate-950/60 border border-slate-800/80 rounded-2xl px-5 py-4 text-sm text-white focus:outline-none focus:border-amber-500 transition-all duration-200 resize-none"
+                />
+              </div>
+
+              <div className="pt-6 border-t border-slate-800/60 flex justify-end space-x-3">
+                <button 
+                  type="button"
+                  onClick={() => setShowQCModal(false)}
+                  className="px-6 py-3.5 bg-slate-950/40 hover:bg-slate-950 border border-slate-800 rounded-2xl text-xs font-bold text-slate-400 hover:text-white transition-all cursor-pointer shadow-sm"
+                >
+                  Cancelar
+                </button>
+                <button 
+                  type="submit"
+                  className="px-8 py-3.5 bg-gradient-to-r from-amber-500 via-orange-500 to-red-600 hover:from-amber-600 hover:to-red-700 text-slate-950 hover:text-white text-xs font-extrabold rounded-2xl shadow-[0_4px_20px_0_rgba(245,158,11,0.3)] transition-all duration-300 cursor-pointer"
+                >
+                  Gravar Laudo CQ
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* MODAL 12: GESTÃO DE DESPACHO E LOGÍSTICA */}
+      {showDispatchModal && selectedOrderForDispatch && (
+        <div className="fixed inset-0 flex items-center justify-center bg-slate-950/85 backdrop-blur-md z-50 p-6">
+          <div className="bg-slate-900 border border-slate-800/80 rounded-[32px] w-full max-w-3xl max-h-[90vh] overflow-y-auto p-10 space-y-8 shadow-[0_0_50px_0_rgba(245,158,11,0.15)] relative border-t-amber-500/40 border-t-2 animate-fade-in">
+            <div className="flex justify-between items-start border-b border-slate-800/60 pb-6">
+              <div className="flex items-center space-x-4">
+                <div className="bg-gradient-to-tr from-amber-500/20 to-red-500/20 p-3 rounded-2xl border border-amber-500/30 text-amber-500 shadow-inner">
+                  <MapPin className="w-6 h-6 animate-pulse" />
+                </div>
+                <div>
+                  <h3 className="font-black text-white text-2xl tracking-tight">Despachar Pedido Comercial</h3>
+                  <p className="text-xs text-slate-400 mt-1">Pedido: <span className="text-amber-500 font-bold">{selectedOrderForDispatch.code}</span> - Cliente: <span className="text-white font-semibold">{selectedOrderForDispatch.customer?.name}</span></p>
+                </div>
+              </div>
+              <button 
+                onClick={() => setShowDispatchModal(false)} 
+                className="text-slate-400 hover:text-white p-2.5 bg-slate-800/20 hover:bg-slate-800/70 border border-slate-800 rounded-full transition-all duration-200 cursor-pointer shadow-sm hover:scale-105"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <form onSubmit={handleDispatchOrder} className="space-y-6 text-left">
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                <div>
+                  <label className="block text-[11px] font-bold text-slate-400 uppercase tracking-wider mb-2">Nome do Motorista</label>
+                  <input 
+                    type="text" 
+                    required
+                    placeholder="Ex: João da Silva"
+                    value={dispatchData.driverName}
+                    onChange={(e) => setDispatchData({ ...dispatchData, driverName: e.target.value })}
+                    className="w-full bg-slate-950/60 border border-slate-800/80 rounded-2xl px-5 py-4 text-sm text-white focus:outline-none focus:border-amber-500 transition-all duration-200"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[11px] font-bold text-slate-400 uppercase tracking-wider mb-2">Placa do Veículo</label>
+                  <input 
+                    type="text" 
+                    required
+                    placeholder="Ex: ABC-1234"
+                    value={dispatchData.vehiclePlate}
+                    onChange={(e) => setDispatchData({ ...dispatchData, vehiclePlate: e.target.value })}
+                    className="w-full bg-slate-950/60 border border-slate-800/80 rounded-2xl px-5 py-4 text-sm text-white focus:outline-none focus:border-amber-500 transition-all duration-200"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-[11px] font-bold text-slate-400 uppercase tracking-wider mb-2">Rota ou Destino de Distribuição</label>
+                <input 
+                  type="text" 
+                  required
+                  placeholder="Ex: Rota Campinas Centro / RMC"
+                  value={dispatchData.deliveryRoute}
+                  onChange={(e) => setDispatchData({ ...dispatchData, deliveryRoute: e.target.value })}
+                  className="w-full bg-slate-950/60 border border-slate-800/80 rounded-2xl px-5 py-4 text-sm text-white focus:outline-none focus:border-amber-500 transition-all duration-200"
+                />
+              </div>
+
+              <div className="pt-6 border-t border-slate-800/60 flex justify-end space-x-3">
+                <button 
+                  type="button"
+                  onClick={() => setShowDispatchModal(false)}
+                  className="px-6 py-3.5 bg-slate-950/40 hover:bg-slate-950 border border-slate-800 rounded-2xl text-xs font-bold text-slate-400 hover:text-white transition-all cursor-pointer shadow-sm"
+                >
+                  Cancelar
+                </button>
+                <button 
+                  type="submit"
+                  className="px-8 py-3.5 bg-gradient-to-r from-amber-500 via-orange-500 to-red-600 hover:from-amber-600 hover:to-red-700 text-slate-950 hover:text-white text-xs font-extrabold rounded-2xl shadow-[0_4px_20px_0_rgba(245,158,11,0.3)] transition-all duration-300 cursor-pointer"
+                >
+                  Confirmar Despacho
                 </button>
               </div>
             </form>

@@ -157,6 +157,7 @@ model Product {
   netWeight            Float?             // em kg
   orderItems           OrderItem[]
   productionOrders     ProductionOrder[]
+  recipe               RecipeItem[]
   createdAt            DateTime           @default(now())
   updatedAt            DateTime           @updatedAt
 
@@ -183,8 +184,13 @@ model Order {
   approvedBy      User?              @relation("ApprovedByOrders", fields: [approvedById], references: [id])
   approvedAt      DateTime?
   items           OrderItem[]
-  productionOrders ProductionOrder[]
+  productionOrders     ProductionOrder[]
   receivables     AccountsReceivable[]
+  driverName      String?
+  vehiclePlate    String?
+  deliveryRoute   String?
+  dispatchedAt    DateTime?
+  deliveryStatus  String?            @default("PENDING") // PENDING, READY_TO_DISPATCH, DISPATCHED, DELIVERED
   createdAt       DateTime           @default(now())
   updatedAt       DateTime           @updatedAt
 
@@ -215,6 +221,7 @@ model StockItem {
   minStock             Float           @default(10.0)
   standardValidityDays Int?
   movements            StockMovement[]
+  recipeItems          RecipeItem[]
 
   @@map("stock_items")
 }
@@ -262,6 +269,7 @@ model ProductionBatch {
   responsibleName  String
   losses           Int      @default(0)
   notes            String?
+  qualityCheck     QualityCheck?
 
   @@map("production_batches")
 }
@@ -299,4 +307,35 @@ model AuditLog {
   createdAt        DateTime @default(now())
 
   @@map("audit_logs")
+}
+
+// 10. Ficha Técnica (BOM)
+model RecipeItem {
+  id          String    @id @default(uuid())
+  productId   String
+  product     Product   @relation(fields: [productId], references: [id], onDelete: Cascade)
+  stockItemId String
+  stockItem   StockItem @relation(fields: [stockItemId], references: [id])
+  quantity    Float     // Quantidade consumida por unidade de produto acabado (ex: 0.12 kg de pimenta)
+  unit        String    // KG, L, UNIT, etc.
+
+  @@unique([productId, stockItemId])
+  @@map("recipe_items")
+}
+
+// 11. Controle de Qualidade
+model QualityCheck {
+  id               String          @id @default(uuid())
+  batchId          String          @unique
+  batch            ProductionBatch @relation(fields: [batchId], references: [id], onDelete: Cascade)
+  phLevel          Float
+  brixLevel        Float?
+  fillingTemp      Float?
+  vacuumPassed     Boolean         @default(true)
+  status           String          @default("APPROVED") // APPROVED, REJECTED
+  analystName      String
+  notes            String?
+  createdAt        DateTime        @default(now())
+
+  @@map("quality_checks")
 }

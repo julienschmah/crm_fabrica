@@ -99,3 +99,58 @@ export async function updateProduct(req: Request, res: Response) {
     return res.status(500).json({ error: 'Erro ao atualizar produto' });
   }
 }
+
+export async function getRecipe(req: Request, res: Response) {
+  const { id } = req.params;
+  try {
+    const recipe = await prisma.recipeItem.findMany({
+      where: { productId: id },
+      include: { stockItem: true }
+    });
+    return res.json(recipe);
+  } catch (error) {
+    return res.status(500).json({ error: 'Erro ao buscar ficha técnica' });
+  }
+}
+
+export async function updateRecipe(req: Request, res: Response) {
+  const { id } = req.params;
+  const { ingredients } = req.body; // array de { stockItemId, quantity, unit }
+
+  try {
+    const product = await prisma.product.findUnique({ where: { id } });
+    if (!product) {
+      return res.status(404).json({ error: 'Produto não encontrado' });
+    }
+
+    await prisma.$transaction(async (tx) => {
+      // Deletar itens antigos
+      await tx.recipeItem.deleteMany({
+        where: { productId: id }
+      });
+
+      // Inserir novos itens
+      if (Array.isArray(ingredients) && ingredients.length > 0) {
+        await tx.recipeItem.createMany({
+          data: ingredients.map((item: any) => ({
+            productId: id,
+            stockItemId: item.stockItemId,
+            quantity: parseFloat(item.quantity),
+            unit: item.unit
+          }))
+        });
+      }
+    });
+
+    const updatedRecipe = await prisma.recipeItem.findMany({
+      where: { productId: id },
+      include: { stockItem: true }
+    });
+
+    return res.json(updatedRecipe);
+  } catch (error) {
+    console.error('Update recipe error:', error);
+    return res.status(500).json({ error: 'Erro ao atualizar ficha técnica' });
+  }
+}
+

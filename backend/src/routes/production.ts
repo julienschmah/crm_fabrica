@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import {
   getProductionOrders, createProductionOrder, updateProductionStatus,
-  getProductionBatches, createProductionBatch
+  getProductionBatches, createProductionBatch, getQualityCheck, createQualityCheck
 } from '../controllers/production.js';
 import { authMiddleware, requirePermission } from '../middlewares/auth.js';
 
@@ -15,5 +15,7 @@ router.put('/orders/:id/status', requirePermission('production.update'), updateP
 
 router.get('/batches', getProductionBatches);
 router.post('/batches', requirePermission('production.update'), createProductionBatch);
+router.get('/batches/:batchId/quality', getQualityCheck);
+router.post('/batches/:batchId/quality', requirePermission('production.update'), createQualityCheck);
 
 export default router;

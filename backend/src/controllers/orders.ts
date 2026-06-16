@@ -283,3 +283,67 @@ export async function updateOrderStatus(req: AuthenticatedRequest, res: Response
     return res.status(500).json({ error: 'Erro ao atualizar status do pedido' });
   }
 }
+
+export async function dispatchOrder(req: AuthenticatedRequest, res: Response) {
+  const { id } = req.params;
+  const { driverName, vehiclePlate, deliveryRoute } = req.body;
+
+  try {
+    const order = await prisma.order.findUnique({ where: { id } });
+    if (!order) {
+      return res.status(404).json({ error: 'Pedido não encontrado' });
+    }
+
+    const updated = await prisma.order.update({
+      where: { id },
+      data: {
+        driverName,
+        vehiclePlate,
+        deliveryRoute,
+        dispatchedAt: new Date(),
+        deliveryStatus: 'DISPATCHED',
+        status: 'OUT_FOR_DELIVERY' // Sincroniza o status principal do pedido
+      }
+    });
+
+    return res.json(updated);
+  } catch (error) {
+    console.error('Dispatch order error:', error);
+    return res.status(500).json({ error: 'Erro ao despachar pedido' });
+  }
+}
+
+export async function updateDeliveryStatus(req: AuthenticatedRequest, res: Response) {
+  const { id } = req.params;
+  const { deliveryStatus } = req.body; // PENDING, READY_TO_DISPATCH, DISPATCHED, DELIVERED, RETURNED
+
+  try {
+    const order = await prisma.order.findUnique({ where: { id } });
+    if (!order) {
+      return res.status(404).json({ error: 'Pedido não encontrado' });
+    }
+
+    let status = order.status;
+    if (deliveryStatus === 'DELIVERED') {
+      status = 'DELIVERED';
+    } else if (deliveryStatus === 'DISPATCHED') {
+      status = 'OUT_FOR_DELIVERY';
+    } else if (deliveryStatus === 'READY_TO_DISPATCH') {
+      status = 'DISPATCH';
+    }
+
+    const updated = await prisma.order.update({
+      where: { id },
+      data: {
+        deliveryStatus,
+        status
+      }
+    });
+
+    return res.json(updated);
+  } catch (error) {
+    console.error('Update delivery status error:', error);
+    return res.status(500).json({ error: 'Erro ao atualizar status de entrega' });
+  }
+}
+
